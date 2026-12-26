@@ -1,0 +1,549 @@
+<!DOCTYPE html>                                                                                     <!-- Declara o tipo de documento como HTML5 moderno -->
+<html lang="pt-BR">                                                                                 <!-- Inicia o elemento raiz definindo o idioma como Português do Brasil -->
+<head>                                                                                              <!-- Inicia o cabeçalho com metadados, título, estilos e bibliotecas -->
+  <meta charset="UTF-8" />                                                                          <!-- Define codificação UTF-8 para acentos e símbolos especiais (°) -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />                          <!-- Ajusta a escala da tela para celulares, tablets e computadores -->
+  <title>CHRobo V02 - Controle Braço 6DOF</title>                                                   <!-- Define o título exibido na aba do navegador -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>                                   <!-- Importa a biblioteca MQTT.js via CDN para conexão WebSocket -->
+  <style>                                                                                           /* Inicia o bloco de estilos visuais (CSS) da interface */
+    :root {                                                                                         /* Define variáveis globais de cores para tema escuro */
+      --bg: #0f172a;                                                                                /* Cor de fundo principal da página (azul-marinho escuro) */
+      --card: #1e293b;                                                                              /* Cor de fundo dos cartões e painéis principais */
+      --card-2: #0b1220;                                                                            /* Cor de fundo interna de campos e cartões secundários */
+      --border: #334155;                                                                            /* Cor padrão das bordas divisórias */
+      --text: #f1f5f9;                                                                              /* Cor principal dos textos (branco suave) */
+      --muted: #94a3b8;                                                                             /* Cor secundária para legendas e textos auxiliares */
+      --primary: #38bdf8;                                                                           /* Cor de destaque principal (azul ciano) */
+      --primary-hover: #0ea5e9;                                                                     /* Cor de destaque para botões principais */
+      --success: #22c55e;                                                                           /* Cor verde para status conectado e botão Play */
+      --warning: #f59e0b;                                                                           /* Cor âmbar para alertas e botão Home */
+      --danger: #ef4444;                                                                            /* Cor vermelha para desconectado e botão Parar */
+    }                                                                                               /* Fecha o bloco de variáveis globais :root */
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }        /* Reseta margens, paddings e define fonte padrão do sistema */
+
+    body {                                                                                          /* Estilos do corpo principal da página */
+      background: var(--bg);                                                                        /* Aplica a cor de fundo principal escura */
+      color: var(--text);                                                                           /* Aplica a cor clara padrão para os textos */
+      padding: 16px;                                                                                /* Cria espaçamento interno nas bordas da tela */
+      min-height: 100vh;                                                                            /* Garante altura mínima igual à altura total da janela */
+    }                                                                                               /* Fecha estilos do body */
+
+    .container {                                                                                    /* Contêiner central que limita a largura da interface */
+      max-width: 960px;                                                                             /* Define largura máxima confortável para leitura em PC */
+      margin: 0 auto;                                                                               /* Centraliza o contêiner horizontalmente na tela */
+      display: flex;                                                                                /* Usa layout flexível para empilhar seções */
+      flex-direction: column;                                                                       /* Organiza os elementos em coluna vertical */
+      gap: 14px;                                                                                    /* Espaçamento uniforme de 14px entre seções */
+    }                                                                                               /* Fecha estilos de .container */
+
+    header {                                                                                        /* Estilos do cabeçalho superior com nome e status */
+      background: var(--card);                                                                      /* Aplica fundo de cartão ao cabeçalho */
+      border: 1px solid var(--border);                                                              /* Adiciona borda fina de contorno */
+      border-radius: 14px;                                                                          /* Arredonda os cantos do cabeçalho */
+      padding: 16px 20px;                                                                           /* Espaçamento interno vertical e horizontal */
+      display: flex;                                                                                /* Layout flexível para alinhar título e status */
+      flex-wrap: wrap;                                                                              /* Quebra linha automaticamente em telas pequenas */
+      align-items: center;                                                                          /* Centraliza itens verticalmente */
+      justify-content: space-between;                                                               /* Separa título à esquerda e badges à direita */
+      gap: 12px;                                                                                    /* Espaço mínimo entre os blocos internos */
+    }                                                                                               /* Fecha estilos de header */
+
+    .brand h1 { font-size: 1.45rem; color: var(--primary); letter-spacing: 0.4px; }                 /* Estiliza o título principal CHRobo V02 */
+    .brand span { font-size: 0.8rem; color: var(--muted); }                                         /* Estiliza o subtítulo descritivo do painel */
+
+    .status-bar {                                                                                   /* Agrupa os indicadores de MQTT, Wi-Fi e Modo */
+      display: flex;                                                                                /* Alinha os indicadores em linha */
+      flex-wrap: wrap;                                                                              /* Permite quebra em telas menores */
+      gap: 8px;                                                                                     /* Espaço entre cada selo de status */
+      align-items: center;                                                                          /* Alinha verticalmente ao centro */
+      font-size: 0.82rem;                                                                           /* Define tamanho compacto da fonte */
+    }                                                                                               /* Fecha estilos de .status-bar */
+
+    .badge {                                                                                        /* Estilo base para cada selo (badge) de status */
+      padding: 5px 10px;                                                                            /* Espaçamento interno do selo */
+      border-radius: 999px;                                                                         /* Formato de pílula arredondada */
+      background: var(--card-2);                                                                    /* Fundo escuro interno */
+      border: 1px solid var(--border);                                                              /* Borda neutra padrão */
+      color: var(--muted);                                                                          /* Texto cinza padrão */
+    }                                                                                               /* Fecha estilos de .badge */
+
+    .badge.ok { border-color: var(--success); color: var(--success); }                              /* Estilo verde quando MQTT está conectado */
+    .badge.off { border-color: var(--danger); color: var(--danger); }                               /* Estilo vermelho quando MQTT está desconectado */
+    .badge.info { border-color: var(--primary); color: var(--primary); }                            /* Estilo azul para o indicador de Modo ativo */
+
+    .alert-box {                                                                                    /* Caixa de mensagens de alerta vindas do ESP32 */
+      display: none;                                                                                /* Inicia oculta quando não há alertas */
+      background: rgba(245, 158, 11, 0.14);                                                         /* Fundo âmbar semitransparente */
+      border: 1px solid var(--warning);                                                             /* Borda âmbar de destaque */
+      color: #fde68a;                                                                               /* Texto amarelo claro para boa leitura */
+      border-radius: 10px;                                                                          /* Cantos arredondados da caixa */
+      padding: 10px 14px;                                                                           /* Espaçamento interno confortável */
+      font-size: 0.9rem;                                                                            /* Tamanho da fonte do alerta */
+    }                                                                                               /* Fecha estilos de .alert-box */
+
+    .tabs {                                                                                         /* Barra de navegação entre as 3 abas do app */
+      display: grid;                                                                                /* Usa grade CSS para dividir igualmente */
+      grid-template-columns: repeat(3, 1fr);                                                        /* Cria 3 colunas de mesma largura */
+      gap: 8px;                                                                                     /* Espaço entre os botões das abas */
+    }                                                                                               /* Fecha estilos de .tabs */
+
+    .tab-btn {                                                                                      /* Estilo padrão dos botões de aba */
+      background: var(--card);                                                                      /* Fundo de cartão escuro */
+      color: var(--muted);                                                                          /* Texto esmaecido quando inativa */
+      border: 1px solid var(--border);                                                              /* Borda padrão */
+      border-radius: 10px;                                                                          /* Cantos arredondados */
+      padding: 11px;                                                                                /* Altura confortável para toque no celular */
+      font-weight: 600;                                                                             /* Texto em seminegrito */
+      cursor: pointer;                                                                              /* Cursor de mão ao passar o mouse */
+      transition: 0.15s;                                                                            /* Transição suave ao trocar de aba */
+    }                                                                                               /* Fecha estilos de .tab-btn */
+
+    .tab-btn.active {                                                                               /* Destaque visual da aba atualmente aberta */
+      background: var(--primary);                                                                   /* Fundo azul ciano */
+      color: #082f49;                                                                               /* Texto azul escuro para alto contraste */
+      border-color: var(--primary);                                                                 /* Borda combinando com o fundo */
+    }                                                                                               /* Fecha estilos de .tab-btn.active */
+
+    .panel {                                                                                        /* Estilo base dos painéis de cada aba */
+      display: none;                                                                                /* Oculta painéis inativos */
+      background: var(--card);                                                                      /* Fundo de cartão */
+      border: 1px solid var(--border);                                                              /* Borda fina de contorno */
+      border-radius: 14px;                                                                          /* Cantos arredondados */
+      padding: 18px;                                                                                /* Espaçamento interno */
+      flex-direction: column;                                                                       /* Empilha elementos verticalmente */
+      gap: 14px;                                                                                    /* Espaço entre elementos internos */
+    }                                                                                               /* Fecha estilos de .panel */
+
+    .panel.active { display: flex; }                                                                /* Exibe apenas o painel que possui a classe active */
+
+    .speed-row {                                                                                    /* Barra superior de ajuste da velocidade global */
+      background: var(--card-2);                                                                    /* Fundo escuro interno */
+      border: 1px solid var(--border);                                                              /* Borda fina */
+      border-radius: 10px;                                                                          /* Cantos arredondados */
+      padding: 12px 14px;                                                                           /* Espaçamento interno */
+      display: flex;                                                                                /* Alinha texto, slider e valor na mesma linha */
+      flex-wrap: wrap;                                                                              /* Permite quebra em telas muito estreitas */
+      align-items: center;                                                                          /* Centraliza verticalmente */
+      gap: 12px;                                                                                    /* Espaço entre os controles */
+    }                                                                                               /* Fecha estilos de .speed-row */
+
+    .speed-row label { font-size: 0.9rem; font-weight: 600; }                                       /* Estiliza o rótulo "Velocidade:" */
+    .speed-row input[type="range"] { flex: 1; min-width: 160px; }                                   /* Faz o slider de velocidade ocupar o espaço restante */
+
+    .joints-grid {                                                                                  /* Grade responsiva para os 6 cartões de servos */
+      display: grid;                                                                                /* Layout em grade */
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));                                  /* Adapta colunas conforme largura da tela */
+      gap: 12px;                                                                                    /* Espaço entre os cartões S1..S6 */
+    }                                                                                               /* Fecha estilos de .joints-grid */
+
+    .joint-card {                                                                                   /* Cartão individual de cada servomotor */
+      background: var(--card-2);                                                                    /* Fundo escuro secundário */
+      border: 1px solid var(--border);                                                              /* Borda de contorno */
+      border-radius: 12px;                                                                          /* Cantos arredondados */
+      padding: 12px 14px;                                                                           /* Espaçamento interno */
+      display: flex;                                                                                /* Layout em coluna */
+      flex-direction: column;                                                                       /* Empilha cabeçalho, slider e limites */
+      gap: 8px;                                                                                     /* Espaço entre linhas do cartão */
+    }                                                                                               /* Fecha estilos de .joint-card */
+
+    .joint-head {                                                                                   /* Linha superior do cartão (nome + ângulo) */
+      display: flex;                                                                                /* Alinha nome e valor lado a lado */
+      justify-content: space-between;                                                               /* Empurra nome à esquerda e valor à direita */
+      align-items: baseline;                                                                        /* Alinha textos pela base */
+      font-size: 0.92rem;                                                                           /* Tamanho da fonte do nome do eixo */
+    }                                                                                               /* Fecha estilos de .joint-head */
+
+    .joint-val { font-size: 1.15rem; font-weight: 700; color: var(--primary); }                     /* Destaca o ângulo numérico atual do eixo */
+    .joint-limits { font-size: 0.75rem; color: var(--muted); }                                      /* Exibe faixa mín/máx e Home em texto menor */
+
+    input[type="range"] {                                                                           /* Estilo comum para todos os sliders */
+      width: 100%;                                                                                  /* Ocupa toda a largura do cartão */
+      accent-color: var(--primary);                                                                 /* Cor azul ciano no seletor do slider */
+      cursor: pointer;                                                                              /* Cursor de mão ao interagir */
+    }                                                                                               /* Fecha estilos de input[type="range"] */
+
+    .actions-row {                                                                                  /* Linha de botões de ação abaixo dos controles */
+      display: flex;                                                                                /* Organiza botões lado a lado */
+      flex-wrap: wrap;                                                                              /* Quebra linha automaticamente no celular */
+      gap: 10px;                                                                                    /* Espaço entre os botões */
+    }                                                                                               /* Fecha estilos de .actions-row */
+
+    button.btn {                                                                                    /* Estilo base dos botões de comando */
+      padding: 10px 16px;                                                                           /* Tamanho confortável de clique */
+      border-radius: 10px;                                                                          /* Cantos arredondados */
+      border: none;                                                                                 /* Remove borda padrão do navegador */
+      font-weight: 600;                                                                             /* Texto em seminegrito */
+      cursor: pointer;                                                                              /* Cursor de mão */
+      color: #fff;                                                                                  /* Cor padrão branca do texto */
+      background: var(--primary-hover);                                                             /* Cor azul de fundo padrão */
+      transition: 0.15s;                                                                            /* Suaviza efeito hover */
+    }                                                                                               /* Fecha estilos de button.btn */
+
+    button.btn:hover { filter: brightness(1.1); }                                                   /* Clareia levemente o botão ao passar o mouse */
+    button.btn.home { background: var(--warning); color: #1c1917; }                                 /* Estilo âmbar para o botão Home */
+    button.btn.success { background: var(--success); color: #052e16; }                              /* Estilo verde para o botão Carregar e Play */
+    button.btn.danger { background: var(--danger); }                                                /* Estilo vermelho para botões Parar e Remover */
+    button.btn.secondary { background: #475569; }                                                   /* Estilo cinza para botões Pausar e Limpar */
+
+    .ik-grid {                                                                                      /* Grade de campos numéricos de IK e Receitas */
+      display: grid;                                                                                /* Layout em grade */
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));                                  /* Adapta quantidade de campos por linha */
+      gap: 12px;                                                                                    /* Espaçamento entre os campos */
+    }                                                                                               /* Fecha estilos de .ik-grid */
+
+    .field {                                                                                        /* Contêiner individual de cada campo numérico */
+      background: var(--card-2);                                                                    /* Fundo escuro secundário */
+      border: 1px solid var(--border);                                                              /* Borda fina */
+      border-radius: 10px;                                                                          /* Cantos arredondados */
+      padding: 10px 12px;                                                                           /* Espaçamento interno */
+      display: flex;                                                                                /* Layout em coluna */
+      flex-direction: column;                                                                       /* Coloca rótulo acima do input */
+      gap: 6px;                                                                                     /* Espaço entre rótulo e input */
+    }                                                                                               /* Fecha estilos de .field */
+
+    .field label { font-size: 0.8rem; color: var(--muted); }                                        /* Estiliza o rótulo descritivo do campo */
+    .field input {                                                                                  /* Estiliza a caixa de entrada numérica */
+      background: var(--bg);                                                                        /* Fundo bem escuro */
+      border: 1px solid var(--border);                                                              /* Borda sutil */
+      border-radius: 8px;                                                                           /* Cantos arredondados */
+      padding: 8px;                                                                                 /* Espaçamento interno */
+      color: var(--text);                                                                           /* Texto claro */
+      font-size: 1rem;                                                                              /* Fonte legível */
+    }                                                                                               /* Fecha estilos de .field input */
+
+    .recipe-list {                                                                                  /* Lista rolável com os passos da receita */
+      display: flex;                                                                                /* Layout flexível */
+      flex-direction: column;                                                                       /* Empilha passos um abaixo do outro */
+      gap: 8px;                                                                                     /* Espaço entre cada passo */
+      max-height: 260px;                                                                            /* Limita altura máxima da lista */
+      overflow-y: auto;                                                                             /* Ativa barra de rolagem vertical se necessário */
+    }                                                                                               /* Fecha estilos de .recipe-list */
+
+    .step-item {                                                                                    /* Linha visual de um passo gravado */
+      background: var(--card-2);                                                                    /* Fundo escuro secundário */
+      border: 1px solid var(--border);                                                              /* Borda padrão */
+      border-radius: 10px;                                                                          /* Cantos arredondados */
+      padding: 10px 12px;                                                                           /* Espaçamento interno */
+      display: flex;                                                                                /* Alinha texto e botão remover */
+      flex-wrap: wrap;                                                                              /* Permite quebra em telas menores */
+      justify-content: space-between;                                                               /* Separa descrição à esquerda e botão à direita */
+      align-items: center;                                                                          /* Centraliza verticalmente */
+      gap: 8px;                                                                                     /* Espaço mínimo entre itens */
+      font-size: 0.85rem;                                                                           /* Fonte compacta */
+    }                                                                                               /* Fecha estilos de .step-item */
+
+    .step-item.active-step { border-color: var(--success); }                                        /* Borda verde no passo atualmente em execução */
+
+    footer {                                                                                        /* Rodapé com assinatura do projeto */
+      text-align: center;                                                                           /* Centraliza o texto */
+      color: var(--muted);                                                                          /* Cor cinza suave */
+      font-size: 0.78rem;                                                                           /* Tamanho discreto */
+      padding: 6px 0;                                                                               /* Espaçamento superior e inferior */
+    }                                                                                               /* Fecha estilos de footer */
+  </style>                                                                                          <!-- Encerra o bloco de estilos CSS -->
+</head>                                                                                             <!-- Encerra o cabeçalho do documento -->
+<body>                                                                                              <!-- Inicia o corpo visível da aplicação -->
+  <div class="container">                                                                           <!-- Contêiner principal centralizado -->
+    <header>                                                                                        <!-- Cabeçalho com marca e status em tempo real -->
+      <div class="brand">                                                                           <!-- Bloco de identificação do sistema -->
+        <h1>CHRobo V02</h1>                                                                         <!-- Nome oficial da versão do aplicativo -->
+        <span>Painel de Controle MQTT — Braço Robótico 6DOF (ESP32-C3 Super Mini)</span>            <!-- Subtítulo descritivo do hardware -->
+      </div>                                                                                        <!-- Fecha bloco .brand -->
+      <div class="status-bar">                                                                      <!-- Barra de selos de telemetria -->
+        <span id="mqttBadge" class="badge off">MQTT: OFF</span>                                     <!-- Indicador do estado da conexão MQTT -->
+        <span id="wifiBadge" class="badge">Wi-Fi: --</span>                                         <!-- Exibe qual rede Wi-Fi o ESP32 está usando -->
+        <span id="modeBadge" class="badge info">MODO: --</span>                                     <!-- Exibe o modo atual (MANUAL, HOME, IK 3D...) -->
+      </div>                                                                                        <!-- Fecha barra de status -->
+    </header>                                                                                       <!-- Fecha cabeçalho -->
+
+    <div id="alertBox" class="alert-box"></div>                                                     <!-- Área dinâmica para exibir alertas do robô -->
+
+    <div class="tabs">                                                                              <!-- Menu superior de navegação entre abas -->
+      <button class="tab-btn active" onclick="openTab('manual', this)">Controle Manual</button>     <!-- Botão para abrir aba de controle individual -->
+      <button class="tab-btn" onclick="openTab('ik', this)">Cinemática Inversa 3D</button>          <!-- Botão para abrir aba de coordenadas X, Y, Z -->
+      <button class="tab-btn" onclick="openTab('recipe', this)">Receitas</button>                   <!-- Botão para abrir aba de automação por passos -->
+    </div>                                                                                          <!-- Fecha barra de abas -->
+
+    <section id="tab-manual" class="panel active">                                                  <!-- ABA 1: Painel de Controle Manual (ativa) -->
+      <div class="speed-row">                                                                       <!-- Controle deslizante de velocidade angular -->
+        <label for="globalSpeed">Velocidade:</label>                                                <!-- Rótulo do controle de velocidade -->
+        <input id="globalSpeed" type="range" min="10" max="180" step="1" value="10"
+               oninput="document.getElementById('speedLabel').textContent = this.value + ' °/s'" /> <!-- Slider limitado entre 10 e 180 °/s -->
+        <strong id="speedLabel" style="color:var(--primary); min-width:58px;">10 °/s</strong>       <!-- Valor numérico visível da velocidade -->
+      </div>                                                                                        <!-- Fecha barra de velocidade -->
+
+      <div id="jointsContainer" class="joints-grid"></div>                                          <!-- Local onde JS gera os 6 sliders S1..S6 -->
+
+      <div class="actions-row">                                                                     <!-- Botões de ação da aba Manual -->
+        <button class="btn" onclick="sendAllManual()">Enviar Todos os 6 Eixos</button>              <!-- Envia os 6 ângulos atuais de uma só vez -->
+        <button class="btn home" onclick="sendHome()">Posição Home (10 °/s)</button>                <!-- Comanda retorno seguro à posição Home -->
+      </div>                                                                                        <!-- Fecha linha de botões -->
+    </section>                                                                                      <!-- Fecha ABA 1 -->
+
+    <section id="tab-ik" class="panel">                                                             <!-- ABA 2: Painel de Cinemática Inversa 3D -->
+      <p style="font-size:0.85rem; color:var(--muted);">                                            <!-- Texto informativo com medidas mecânicas -->
+        Dimensões no firmware: <strong>L1=13cm</strong> | <strong>L2=11cm</strong> | <strong>L3=6cm</strong> | <strong>L4=10cm</strong> (alcance: 17cm). <!-- Medidas sincronizadas com o ESP32 -->
+      </p>                                                                                          <!-- Fecha parágrafo informativo -->
+      <div class="ik-grid">                                                                         <!-- Grade de entradas cartesianas 3D -->
+        <div class="field"><label for="ikX">X (cm)</label><input id="ikX" type="number" step="0.5" value="12" /></div>          <!-- Coordenada X frontal -->
+        <div class="field"><label for="ikY">Y (cm)</label><input id="ikY" type="number" step="0.5" value="0" /></div>           <!-- Coordenada Y lateral -->
+        <div class="field"><label for="ikZ">Z (cm)</label><input id="ikZ" type="number" step="0.5" value="18" /></div>          <!-- Coordenada Z altura -->
+        <div class="field"><label for="ikPitch">Pitch (°)</label><input id="ikPitch" type="number" step="1" value="0" /></div>  <!-- Inclinação da garra -->
+        <div class="field"><label for="ikRoll">Roll S4 (0..180°)</label><input id="ikRoll" type="number" min="0" max="180" value="90" /></div> <!-- Giro do punho -->
+        <div class="field"><label for="ikGrip">Garra S6 (0..85°)</label><input id="ikGrip" type="number" min="0" max="85" value="80" /></div>  <!-- Abertura da garra -->
+      </div>                                                                                        <!-- Fecha grade IK -->
+      <div class="actions-row">                                                                     <!-- Botões de ação da aba IK -->
+        <button class="btn" onclick="sendIK()">Mover para Coordenada IK</button>                    <!-- Envia comando IK para cálculo no ESP32 -->
+        <button class="btn home" onclick="sendHome()">Posição Home (10 °/s)</button>                <!-- Retorna os 6 servos para Home -->
+      </div>                                                                                        <!-- Fecha linha de botões IK -->
+    </section>                                                                                      <!-- Fecha ABA 2 -->
+
+    <section id="tab-recipe" class="panel">                                                         <!-- ABA 3: Painel de Automação / Receitas -->
+      <div class="ik-grid">                                                                         <!-- Configurações do passo a ser gravado -->
+        <div class="field"><label for="stepSpeed">Velocidade (10..180 °/s)</label><input id="stepSpeed" type="number" min="10" max="180" value="30" /></div> <!-- Velocidade do passo -->
+        <div class="field"><label for="stepDelay">Espera após chegar (ms)</label><input id="stepDelay" type="number" min="0" step="100" value="500" /></div> <!-- Pausa em ms -->
+        <div class="field" style="justify-content:center;">                                         <!-- Contêiner da caixa de seleção Loop -->
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; color:var(--text);"> <!-- Rótulo clicável do checkbox -->
+            <input id="loopCheck" type="checkbox" onchange="updateLoop()" /> Repetir em Loop contínuo   <!-- Ativa/desativa repetição infinita -->
+          </label>                                                                                  <!-- Fecha rótulo -->
+        </div>                                                                                      <!-- Fecha campo Loop -->
+      </div>                                                                                        <!-- Fecha grade de configurações -->
+
+      <div class="actions-row">                                                                     <!-- Botões de controle da receita -->
+        <button class="btn" onclick="addRecipeStep()">+ Adicionar Posição Atual</button>            <!-- Salva ângulos atuais como novo passo -->
+        <button class="btn success" onclick="loadAndPlayRecipe(true)">Carregar e Play</button>      <!-- Envia receita ao ESP32 e inicia -->
+        <button class="btn secondary" onclick="sendRecipeCtrl('pause')">Pausar</button>             <!-- Pausa a execução no passo atual -->
+        <button class="btn danger" onclick="sendRecipeCtrl('stop')">Parar</button>                  <!-- Interrompe a execução da receita -->
+        <button class="btn secondary" onclick="clearRecipe()">Limpar Lista</button>                 <!-- Apaga todos os passos da tela -->
+      </div>                                                                                        <!-- Fecha botões de controle -->
+
+      <div id="recipeList" class="recipe-list">                                                     <!-- Lista onde os passos gravados aparecem -->
+        <div style="color:var(--muted); font-size:0.85rem;">Nenhum passo adicionado ainda.</div>    <!-- Mensagem exibida quando a lista está vazia -->
+      </div>                                                                                        <!-- Fecha lista de receita -->
+    </section>                                                                                      <!-- Fecha ABA 3 -->
+
+    <footer>CHRobo V02 • By Design CH.Santos</footer>                                               <!-- Rodapé de autoria do projeto -->
+  </div>                                                                                            <!-- Fecha contêiner principal -->
+
+  <script>                                                                                          // Inicia o código JavaScript de lógica e MQTT
+    const MQTT_URL = "wss://broker.hivemq.com:8884/mqtt";                                           // Endereço WebSocket SSL do broker HiveMQ
+    const TOPIC_CMD = "robo/6dof/comando";                                                          // Tópico para enviar comandos ao ESP32-C3
+    const TOPIC_STATUS = "robo/6dof/status";                                                        // Tópico para receber telemetria do ESP32-C3
+
+    const JOINTS = [                                                                                // Configuração sincronizada dos 6 eixos
+      { id: 0, name: "S1 — Base",        min: 0,  max: 180, home: 90 },                             // Eixo 1 (Base): 0° a 180°, Home em 90°
+      { id: 1, name: "S2 — Ombro",       min: 0,  max: 90,  home: 0  },                             // Eixo 2 (Ombro): 0° a 90°, Home em 0°
+      { id: 2, name: "S3 — Cotovelo",    min: 95, max: 170, home: 95 },                             // Eixo 3 (Cotovelo): 95° a 170°, Home em 95°
+      { id: 3, name: "S4 — Punho Roll",  min: 0,  max: 180, home: 90 },                             // Eixo 4 (Roll): 0° a 180°, Home em 90°
+      { id: 4, name: "S5 — Punho Pitch", min: 0,  max: 90,  home: 80 },                             // Eixo 5 (Pitch): 0° a 90°, Home em 80°
+      { id: 5, name: "S6 — Garra",       min: 0,  max: 85,  home: 80 }                              // Eixo 6 (Garra): 0° a 85°, Home em 80°
+    ];                                                                                              // Fecha vetor de juntas
+
+    let angles = JOINTS.map(j => j.home);                                                           // Vetor com os 6 ângulos atuais (inicia em Home)
+    let recipeSteps = [];                                                                           // Vetor que armazena os passos da receita
+    let isDragging = false;                                                                         // Flag que evita sobrescrever slider ao arrastar
+    let client = null;                                                                              // Objeto cliente da conexão MQTT
+
+    function clamp(val, min, max) {                                                                 // Limita um número entre valor mínimo e máximo
+      return Math.min(Math.max(val, min), max);                                                     // Retorna o valor travado na faixa [min, max]
+    }                                                                                               // Fecha função clamp
+
+    function openTab(tabName, btn) {                                                                // Alterna qual aba está visível na tela
+      document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));               // Esconde todos os painéis
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));             // Remove destaque de todos os botões de aba
+      document.getElementById("tab-" + tabName).classList.add("active");                            // Exibe apenas o painel selecionado
+      btn.classList.add("active");                                                                  // Destaca o botão clicado
+    }                                                                                               // Fecha função openTab
+
+    function buildSliders() {                                                                       // Gera dinamicamente os 6 cartões de sliders
+      const container = document.getElementById("jointsContainer");                                 // Obtém referência da grade de juntas
+      container.innerHTML = "";                                                                     // Limpa conteúdo anterior antes de criar
+      JOINTS.forEach(j => {                                                                         // Percorre cada eixo de S1 até S6
+        const card = document.createElement("div");                                                 // Cria elemento div para o cartão
+        card.className = "joint-card";                                                              // Aplica classe visual do cartão
+        card.innerHTML = `
+          <div class="joint-head">
+            <span>${j.name}</span>
+            <span class="joint-val" id="val-${j.id}">${j.home}°</span>
+          </div>
+          <input type="range" id="slider-${j.id}" min="${j.min}" max="${j.max}" step="1" value="${j.home}" />
+          <div class="joint-limits">Faixa: ${j.min}° a ${j.max}° | Home: ${j.home}°</div>
+        `;                                                                                          // Monta o HTML interno do cartão sem texto de comentário
+        container.appendChild(card);                                                                // Adiciona o cartão à grade na tela
+
+        const slider = card.querySelector("input");                                                 // Obtém referência do input range criado
+        slider.addEventListener("pointerdown", () => { isDragging = true; });                       // Marca que usuário começou a arrastar
+        slider.addEventListener("pointerup", () => { isDragging = false; });                        // Marca que usuário soltou o slider
+        slider.addEventListener("input", () => {                                                    // Dispara a cada movimento do slider
+          const v = clamp(parseFloat(slider.value), j.min, j.max);                                  // Garante valor dentro dos limites do eixo
+          angles[j.id] = v;                                                                         // Atualiza o vetor global de ângulos
+          document.getElementById(`val-${j.id}`).textContent = `${v.toFixed(0)}°`;                  // Atualiza número exibido no cartão
+          sendSingleJoint(j.id, v);                                                                 // Envia comando apenas para este servo
+        });                                                                                         // Fecha evento input
+      });                                                                                           // Fecha laço forEach
+    }                                                                                               // Fecha função buildSliders
+
+    function connectMqtt() {                                                                        // Conecta o aplicativo ao broker MQTT
+      const clientId = "CHRobo_V02_Web_" + Math.random().toString(16).slice(2, 8);                  // Gera ID único aleatório para a sessão web
+      client = mqtt.connect(MQTT_URL, { clientId, clean: true, reconnectPeriod: 3000 });            // Inicia conexão com reconexão a cada 3s
+
+      client.on("connect", () => {                                                                  // Evento disparado quando conecta ao broker
+        const badge = document.getElementById("mqttBadge");                                         // Obtém elemento visual de status MQTT
+        badge.textContent = "MQTT: OK";                                                             // Atualiza texto para OK
+        badge.className = "badge ok";                                                               // Muda estilo visual para verde
+        client.subscribe(TOPIC_STATUS);                                                             // Inscreve-se no tópico de telemetria do robô
+      });                                                                                           // Fecha evento connect
+
+      client.on("close", () => {                                                                    // Evento disparado se a conexão cair
+        const badge = document.getElementById("mqttBadge");                                         // Obtém elemento visual de status MQTT
+        badge.textContent = "MQTT: OFF";                                                            // Atualiza texto para OFF
+        badge.className = "badge off";                                                              // Muda estilo visual para vermelho
+      });                                                                                           // Fecha evento close
+
+      client.on("message", (topic, payload) => {                                                    // Evento disparado ao receber telemetria
+        if (topic !== TOPIC_STATUS) return;                                                         // Ignora mensagens de outros tópicos
+        try {                                                                                       // Tenta converter o texto recebido em JSON
+          const data = JSON.parse(payload.toString());                                              // Converte payload para objeto JavaScript
+          if (data.wifi) document.getElementById("wifiBadge").textContent = "Wi-Fi: " + data.wifi;  // Atualiza nome da rede Wi-Fi conectada
+          if (data.mode) document.getElementById("modeBadge").textContent = "MODO: " + data.mode;   // Atualiza modo de operação atual
+          if (typeof data.speed === "number" && !isDragging) {                                      // Sincroniza velocidade se não estiver arrastando
+            document.getElementById("globalSpeed").value = clamp(data.speed, 10, 180);              // Ajusta posição do slider de velocidade
+            document.getElementById("speedLabel").textContent = `${Math.round(data.speed)} °/s`;    // Atualiza texto da velocidade
+          }                                                                                         // Fecha sincronia de velocidade
+
+          if (data.alert && data.alert.trim() !== "") {                                             // Se houver mensagem de alerta do ESP32
+            const box = document.getElementById("alertBox");                                        // Obtém referência da caixa de alerta
+            box.textContent = data.alert;                                                           // Exibe o texto do alerta
+            box.style.display = "block";                                                            // Torna a caixa visível na tela
+          } else {                                                                                  // Caso não haja alerta ativo
+            document.getElementById("alertBox").style.display = "none";                             // Esconde a caixa de alerta
+          }                                                                                         // Fecha verificação de alerta
+
+          if (Array.isArray(data.angles) && data.angles.length === 6 && !isDragging) {              // Se recebeu os 6 ângulos válidos do robô
+            data.angles.forEach((ang, i) => {                                                       // Percorre cada ângulo recebido
+              const clamped = clamp(Number(ang), JOINTS[i].min, JOINTS[i].max);                     // Trava dentro da faixa de segurança
+              angles[i] = clamped;                                                                  // Atualiza vetor interno do aplicativo
+              document.getElementById(`slider-${i}`).value = clamped;                               // Move o slider correspondente
+              document.getElementById(`val-${i}`).textContent = `${clamped.toFixed(0)}°`;           // Atualiza texto numérico do cartão
+            });                                                                                     // Fecha atualização dos 6 sliders
+          }                                                                                         // Fecha verificação de array de ângulos
+
+          if (typeof data.step === "number") {                                                      // Se recebeu índice de passo da receita
+            highlightStep(data.state === 1 || data.state === 2 ? data.step : -1);                   // Destaca em verde apenas se estiver rodando
+          }                                                                                         // Fecha destaque de passo
+        } catch (err) {                                                                             // Captura erro caso JSON venha malformado
+          console.error("Erro ao ler JSON MQTT:", err);                                             // Registra erro no console do navegador
+        }                                                                                           // Fecha bloco try/catch
+      });                                                                                           // Fecha evento message
+    }                                                                                               // Fecha função connectMqtt
+
+    function publishCmd(obj) {                                                                      // Publica um objeto JSON no tópico de comandos
+      if (!client || !client.connected) {                                                           // Verifica se o MQTT está conectado
+        const box = document.getElementById("alertBox");                                            // Obtém caixa de alerta
+        box.textContent = "MQTT desconectado. Aguarde a reconexão...";                              // Avisa o usuário sobre falta de conexão
+        box.style.display = "block";                                                                // Torna alerta visível
+        return;                                                                                     // Aborta o envio
+      }                                                                                             // Fecha verificação de conexão
+      client.publish(TOPIC_CMD, JSON.stringify(obj));                                               // Converte para texto JSON e envia via MQTT
+    }                                                                                               // Fecha função publishCmd
+
+    function sendSingleJoint(idx, val) {                                                            // Envia comando para mover apenas 1 servo
+      const speed = parseFloat(document.getElementById("globalSpeed").value) || 10;                 // Lê velocidade selecionada (padrão 10 °/s)
+      const safeAngles = angles.map((a, i) => clamp(a, JOINTS[i].min, JOINTS[i].max));              // Clona e valida os 6 ângulos
+      safeAngles[idx] = clamp(val, JOINTS[idx].min, JOINTS[idx].max);                               // Garante valor seguro no eixo movido
+      publishCmd({ cmd: "manual", joint: idx, speed, angles: safeAngles });                         // Publica comando manual de junta única
+    }                                                                                               // Fecha função sendSingleJoint
+
+    function sendAllManual() {                                                                      // Envia todos os 6 ângulos de uma vez
+      const speed = parseFloat(document.getElementById("globalSpeed").value) || 10;                 // Lê velocidade global atual
+      const safeAngles = angles.map((a, i) => clamp(a, JOINTS[i].min, JOINTS[i].max));              // Valida limites mínimos e máximos de todos
+      publishCmd({ cmd: "manual", joint: -1, speed, angles: safeAngles });                          // joint: -1 indica envio global ao ESP32
+    }                                                                                               // Fecha função sendAllManual
+
+    function sendHome() {                                                                           // Aciona rotina segura de retorno para Home
+      publishCmd({ cmd: "home" });                                                                  // Envia comando Home (10 °/s + buzzer)
+    }                                                                                               // Fecha função sendHome
+
+    function sendIK() {                                                                             // Envia coordenadas cartesianas X, Y, Z
+      const speed = parseFloat(document.getElementById("globalSpeed").value) || 10;                 // Lê velocidade global
+      publishCmd({                                                                                  // Monta e publica JSON de Cinemática Inversa
+        cmd: "ik",                                                                                  // Identificador do comando IK
+        speed,                                                                                      // Velocidade angular desejada
+        x: parseFloat(document.getElementById("ikX").value) || 12,                                  // Posição X em cm
+        y: parseFloat(document.getElementById("ikY").value) || 0,                                   // Posição Y em cm
+        z: parseFloat(document.getElementById("ikZ").value) || 18,                                  // Posição Z em cm
+        pitch: parseFloat(document.getElementById("ikPitch").value) || 0,                           // Inclinação da garra em graus
+        roll: clamp(parseFloat(document.getElementById("ikRoll").value) || 90, 0, 180),             // Rotação S4 limitada entre 0 e 180°
+        grip: clamp(parseFloat(document.getElementById("ikGrip").value) || 80, 0, 85)               // Abertura S6 limitada entre 0 e 85°
+      });                                                                                           // Fecha publicação do comando IK
+    }                                                                                               // Fecha função sendIK
+
+    function addRecipeStep() {                                                                      // Grava a posição atual como novo passo
+      if (recipeSteps.length >= 20) {                                                               // Verifica limite máximo suportado pelo ESP32
+        alert("Limite máximo de 20 passos atingido.");                                              // Avisa caso já existam 20 passos
+        return;                                                                                     // Interrompe adição
+      }                                                                                             // Fecha verificação de limite
+      const speed = clamp(parseFloat(document.getElementById("stepSpeed").value) || 30, 10, 180);   // Lê e valida velocidade do passo
+      const delay = Math.max(0, parseInt(document.getElementById("stepDelay").value, 10) || 0);     // Lê tempo de espera em ms (>= 0)
+      const snapshot = angles.map((a, i) => Math.round(clamp(a, JOINTS[i].min, JOINTS[i].max)));    // Copia os 6 ângulos atuais arredondados
+      recipeSteps.push({ angles: snapshot, speed, delay });                                         // Adiciona novo passo ao vetor de receita
+      renderRecipe();                                                                               // Redesenha a lista de passos na tela
+    }                                                                                               // Fecha função addRecipeStep
+
+    function removeStep(i) {                                                                        // Remove um passo específico pelo índice
+      recipeSteps.splice(i, 1);                                                                     // Retira o item do vetor recipeSteps
+      renderRecipe();                                                                               // Atualiza a exibição da lista
+    }                                                                                               // Fecha função removeStep
+
+    function clearRecipe() {                                                                        // Limpa toda a lista de passos gravados
+      recipeSteps = [];                                                                             // Esvazia o vetor recipeSteps
+      renderRecipe();                                                                               // Atualiza a tela mostrando lista vazia
+    }                                                                                               // Fecha função clearRecipe
+
+    function renderRecipe() {                                                                       // Desenha todos os passos gravados na interface
+      const list = document.getElementById("recipeList");                                           // Obtém elemento HTML da lista
+      if (recipeSteps.length === 0) {                                                               // Se não houver nenhum passo cadastrado
+        list.innerHTML = `<div style="color:var(--muted); font-size:0.85rem;">Nenhum passo adicionado ainda.</div>`; // Exibe aviso
+        return;                                                                                     // Encerra renderização
+      }                                                                                             // Fecha verificação de lista vazia
+      list.innerHTML = "";                                                                          // Limpa lista antes de reconstruir
+      recipeSteps.forEach((s, i) => {                                                               // Percorre todos os passos salvos
+        const div = document.createElement("div");                                                  // Cria linha visual para o passo
+        div.className = "step-item";                                                                // Aplica estilo de item de receita
+        div.id = `recipe-step-${i}`;                                                                // Define ID único para destacar em execução
+        div.innerHTML = `
+          <span><strong>P${i + 1}:</strong> [${s.angles.join("°, ")}°] • <strong>${s.speed}°/s</strong> • Espera: ${s.delay}ms</span>
+          <button class="btn danger" style="padding:4px 10px; font-size:0.78rem;" onclick="removeStep(${i})">Remover</button>
+        `;                                                                                          // Preenche resumo do passo e botão excluir
+        list.appendChild(div);                                                                      // Insere linha na lista visível
+      });                                                                                           // Fecha laço forEach
+    }                                                                                               // Fecha função renderRecipe
+
+    function highlightStep(activeIdx) {                                                             // Destaca visualmente o passo em execução
+      document.querySelectorAll(".step-item").forEach((el, i) => {                                  // Percorre todos os elementos de passo
+        el.classList.toggle("active-step", i === activeIdx);                                        // Aplica borda verde apenas no passo ativo
+      });                                                                                           // Fecha laço forEach
+    }                                                                                               // Fecha função highlightStep
+
+    function loadAndPlayRecipe(autostart) {                                                         // Envia receita completa ao ESP32
+      if (recipeSteps.length === 0) return;                                                         // Não envia se a lista estiver vazia
+      const loop = document.getElementById("loopCheck").checked;                                    // Lê estado do checkbox de Loop
+      publishCmd({ cmd: "recipe_load", loop, autostart, steps: recipeSteps });                      // Publica receita e inicia se autostart=true
+    }                                                                                               // Fecha função loadAndPlayRecipe
+
+    function sendRecipeCtrl(action) {                                                               // Envia comandos play, pause ou stop
+      const loop = document.getElementById("loopCheck").checked;                                    // Inclui estado atual do checkbox de Loop
+      publishCmd({ cmd: "recipe_ctrl", action, loop });                                             // Publica comando de controle da receita
+    }                                                                                               // Fecha função sendRecipeCtrl
+
+    function updateLoop() {                                                                         // Atualiza opção de Loop em tempo real
+      const loop = document.getElementById("loopCheck").checked;                                    // Lê novo estado do checkbox
+      publishCmd({ cmd: "recipe_ctrl", action: "loop", loop });                                     // Envia atualização ao ESP32
+    }                                                                                               // Fecha função updateLoop
+
+    buildSliders();                                                                                 // Constrói os 6 sliders ao carregar a página
+    connectMqtt();                                                                                  // Inicia conexão MQTT automaticamente
+  </script>                                                                                         <!-- Encerra bloco de código JavaScript -->
+</body>                                                                                             <!-- Encerra corpo da aplicação -->
+</html>                                                                                             <!-- Encerra documento HTML -->
